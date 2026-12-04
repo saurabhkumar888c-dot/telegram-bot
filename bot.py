@@ -6,7 +6,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 from datetime import datetime
 
-TOKEN = "8997149019:AAHfY_gpXUjJoUyBUg-Hgf_g4jorPOclJ7A"
+TOKEN = "8997149019:AAEs4DVf7S-ekPNaYuOVqekBr1ST6EmT_Go"
 
 # Aapke teeno exact channels ke usernames
 CHANNELS = ["@toDesteoyfff", "@toDesteoyff", "@A18GwTZJDzw2Nzhl"] 
