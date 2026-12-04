@@ -8,8 +8,8 @@ from datetime import datetime
 
 TOKEN = "9137292807:AAEp8yGIMlXSmGOKEpeeCKvSBzQyLI8hrHk"
 
-# Aapke naye channels
-CHANNELS = ["@toDesteoyff", "@+lWllXFw2DplZDM1", "@A18GwTZJDzw2Nzhl"] 
+# Aapke teeno exact channels ke usernames
+CHANNELS = ["@toDesteoyfff", "@toDesteoyff", "@A18GwTZJDzw2Nzhl"] 
 GIVEAWAY_END_DATE = datetime(2026, 12, 10, 23, 59)
 
 # Flask app taaki Render ka web service port khula rahe
@@ -87,8 +87,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     if not is_joined:
         keyboard = [
-            [InlineKeyboardButton("📢 Channel 1 Join Karein", url="https://t.me/toDesteoyff")],
-            [InlineKeyboardButton("📢 Channel 2 Join Karein", url="https://t.me/+-lWllXFw2DplZDM1")],
+            [InlineKeyboardButton("📢 Channel 1 Join Karein", url="https://t.me/toDesteoyfff")],
+            [InlineKeyboardButton("📢 Channel 2 Join Karein", url="https://t.me/toDesteoyff")],
             [InlineKeyboardButton("📢 Channel 3 Join Karein", url="https://t.me/A18GwTZJDzw2Nzhl")],
             [InlineKeyboardButton("✅ Verify Karein", callback_data="verify_join")]
         ]
