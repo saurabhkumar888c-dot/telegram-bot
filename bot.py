@@ -1,12 +1,27 @@
+import os
 import sqlite3
+from flask import Flask
+from threading import Thread
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 from datetime import datetime
 
 TOKEN = "9137292807:AAEp8yGIMlXSmGOKEpeeCKvSBzQyLI8hrHk"
 
-CHANNELS = ["@toDesteoyff", "@A18GwTZJDzw2Nzhl", "@Z7tpCvCSRNiY2Nl"] 
+# Aapke naye channels
+CHANNELS = ["@toDesteoyff", "@+lWllXFw2DplZDM1", "@A18GwTZJDzw2Nzhl"] 
 GIVEAWAY_END_DATE = datetime(2026, 12, 10, 23, 59)
+
+# Flask app taaki Render ka web service port khula rahe
+web_app = Flask(__name__)
+
+@web_app.route('/')
+def home():
+    return "Bot is running 24/7!"
+
+def run_web():
+    port = int(os.environ.get("PORT", 10000))
+    web_app.run(host="0.0.0.0", port=port)
 
 def init_db():
     conn = sqlite3.connect("referral_bot.db")
@@ -73,8 +88,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_joined:
         keyboard = [
             [InlineKeyboardButton("📢 Channel 1 Join Karein", url="https://t.me/toDesteoyff")],
-            [InlineKeyboardButton("📢 Channel 2 Join Karein", url="https://t.me/A18GwTZJDzw2Nzhl")],
-            [InlineKeyboardButton("📢 Channel 3 Join Karein", url="https://t.me/Z7tpCvCSRNiY2Nl")],
+            [InlineKeyboardButton("📢 Channel 2 Join Karein", url="https://t.me/+-lWllXFw2DplZDM1")],
+            [InlineKeyboardButton("📢 Channel 3 Join Karein", url="https://t.me/A18GwTZJDzw2Nzhl")],
             [InlineKeyboardButton("✅ Verify Karein", callback_data="verify_join")]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -234,6 +249,10 @@ async def leaderboard(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(text, parse_mode="Markdown")
 
 def main():
+    # Flask server ko alag thread mein chalayein taaki Render ka port requirement poora ho
+    t = Thread(target=run_web)
+    t.start()
+
     app = Application.builder().token(TOKEN).build()
 
     app.add_handler(CommandHandler("start", start))
