@@ -5,19 +5,15 @@ from threading import Thread
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes
 
-# Aapka API Token
 TOKEN = "9056599893:AAEDC3lHl7VnrtsDWzDuhgBNCb43WtXmoFg"
 
-# Aapke saare channels aur groups jinhe join karna zaroori hai
+# Force-join check ke liye sirf public usernames rakhein (aur bot inme Admin hona chahiye)
 CHANNELS = [
     "@toDesteoyff", 
     "@toDesteoyfff", 
-    "@A18GwTZJDzw2Nzhl", 
-    "https://t.me/+Wi1X8WzrENNhZGZl", 
-    "https://t.me/+s4-x9nO3h_lmMDZl"
+    "@A18GwTZJDzw2Nzhl"
 ]
 
-# Flask app taaki Render ka web service port khula rahe
 web_app = Flask(__name__)
 
 @web_app.route('/')
@@ -58,7 +54,8 @@ async def check_subscriptions(user_id, context):
                 return False
         except Exception as e:
             print(f"Error checking channel {channel}: {e}")
-            pass
+            # Agar koi error aaye (jaise bot admin na ho), toh user ko force join ke liye rok lo
+            return False
     return True
 
 def get_main_keyboard():
@@ -91,10 +88,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     is_joined = await check_subscriptions(user_id, context)
 
     if not is_joined:
+        # Buttons jinme saare links aur Verify/Claim button rahega
         keyboard = [
-            [InlineKeyboardButton("Join 1", url="https://t.me/toDesteoyff"), InlineKeyboardButton("Join 2", url="https://t.me/toDesteoyfff")],
-            [InlineKeyboardButton("Join 3", url="https://t.me/A18GwTZJDzw2Nzhl")],
-            [InlineKeyboardButton("Join 4", url="https://t.me/+Wi1X8WzrENNhZGZl"), InlineKeyboardButton("Join 5", url="https://t.me/+s4-x9nO3h_lmMDZl")],
+            [InlineKeyboardButton("Join", url="https://t.me/toDesteoyff"), InlineKeyboardButton("Join", url="https://t.me/toDesteoyfff")],
+            [InlineKeyboardButton("Join", url="https://t.me/A18GwTZJDzw2Nzhl")],
+            [InlineKeyboardButton("Join Link 4", url="https://t.me/+Wi1X8WzrENNhZGZl"), InlineKeyboardButton("Join Link 5", url="https://t.me/+s4-x9nO3h_lmMDZl")],
             [InlineKeyboardButton("✅ Claim", callback_data="verify_join")]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -190,7 +188,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
     elif text == "Bonus":
-        await update.process_bonus if hasattr(update, 'process_bonus') else await update.message.reply_text("🎁 Aapko daily bonus mil gaya hai!")
+        await update.message.reply_text("🎁 Aapko daily bonus mil gaya hai!")
 
     elif text == "Withdraw":
         await update.message.reply_text("⚠️ Withdraw karne ke liye minimum 10 points hone chahiye.")
@@ -208,7 +206,7 @@ def main():
     app.add_handler(CallbackQueryHandler(button_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    print("Bot with verification system is running...")
+    print("Bot is running...")
     app.run_polling()
 
 if __name__ == "__main__":
