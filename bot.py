@@ -1,6 +1,5 @@
 import os
 import sqlite3
-import random
 from datetime import datetime, timedelta
 from flask import Flask
 from threading import Thread
@@ -58,13 +57,13 @@ def init_db():
 
 init_db()
 
-# Pre-defined Gift Codes (Aap inmein badlav bhi kar sakte hain)
+# Pre-defined Gift Codes (Sabka reward ab fix ₹5 hai)
 VALID_GIFT_CODES = {
     "GIFT5": "Active",
-    "NEWUSER10": "Active",
-    "BONUS7": "Active",
-    "PROMO8": "Active",
-    "EXTRA6": "Active"
+    "NEWUSER5": "Active",
+    "BONUS5": "Active",
+    "PROMO5": "Active",
+    "EXTRA5": "Active"
 }
 
 async def check_subscriptions(user_id, context):
@@ -90,6 +89,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     args = context.args
 
+    # Referral link ko securely handle karna
     if args and args[0].isdigit():
         referrer_id = int(args[0])
         if referrer_id != user_id:
@@ -97,6 +97,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             cursor = conn.cursor()
             cursor.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
             already_exists = cursor.fetchone()
+            # Agar user naya hai aur pehle se registered nahi hai, tabhi pending ref save hoga
             if not already_exists:
                 cursor.execute("INSERT OR REPLACE INTO pending_refs (user_id, referrer_id) VALUES (?, ?)", (user_id, referrer_id))
                 conn.commit()
@@ -137,6 +138,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not user:
                 cursor.execute("INSERT INTO users (user_id, username, balance, referrals) VALUES (?, ?, 0, 0)", (user_id, username))
                 
+                # Check pending referral
                 cursor.execute("SELECT referrer_id FROM pending_refs WHERE user_id = ?", (user_id,))
                 pref = cursor.fetchone()
 
@@ -203,7 +205,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             conn.close()
             await query.message.reply_text("⏳ Aapne aaj ka Daily Bonus pehle hi claim kar liya hai! 24 ghante baad dubara try karein.")
         else:
-            bonus_amount = random.randint(5, 10) # 5 se 10 ke beech random amount
+            bonus_amount = 5 # Fix ₹5 Daily Bonus
             cursor.execute("UPDATE users SET balance = balance + ?, last_bonus = ? WHERE user_id = ?", (bonus_amount, now.isoformat(), user_id))
             conn.commit()
             conn.close()
@@ -227,7 +229,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("🛑 Pehle aapko /start dabakar channels join karke verify karna hoga!")
         return
 
-    # 1. Agar user UPI ID bhej raha hai (Link UPI flow)
+    # 1. UPI Link Flow
     if context.user_data.get('waiting_for_upi'):
         cursor.execute("UPDATE users SET upi_id = ? WHERE user_id = ?", (text, user_id))
         conn.commit()
@@ -236,13 +238,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"✅ **Aapki UPI ID successfully save ho gayi hai:** `{text}`", parse_mode="Markdown")
         return
 
-    # 2. Agar user Gift Code bhej raha hai
+    # 2. Gift Code Flow (Fix ₹5)
     if context.user_data.get('waiting_for_gift'):
         code = text.strip().upper()
         context.user_data['waiting_for_gift'] = False
 
         if code in VALID_GIFT_CODES:
-            # Check karein ki user ne pehle code use kiya ya nahi
             cursor.execute("SELECT * FROM claimed_codes WHERE user_id = ? AND code = ?", (user_id, code))
             already_claimed = cursor.fetchone()
 
@@ -250,7 +251,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 conn.close()
                 await update.message.reply_text("❌ Aap is Gift Code ko pehle hi use kar chuke hain!")
             else:
-                gift_amount = random.randint(5, 10) # 5 se 10 ke beech random amount
+                gift_amount = 5 # Fix ₹5 per code
                 cursor.execute("INSERT INTO claimed_codes (user_id, code) VALUES (?, ?)", (user_id, code))
                 cursor.execute("UPDATE users SET balance = balance + ? WHERE user_id = ?", (gift_amount, user_id))
                 conn.commit()
@@ -330,8 +331,7 @@ def main():
     app.add_handler(CallbackQueryHandler(button_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    print("Advanced Bot with UPI, Daily Bonus & Gift Codes is running...")
+    print("Bot is running with fixed ₹5 bonus & fixed referral tracking...")
     app.run_polling()
 
-if __name__ == "__main__":
-    main()
+main()
