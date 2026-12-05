@@ -76,11 +76,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if referrer_id != user_id:
             conn = sqlite3.connect("referral_bot.db")
             cursor = conn.cursor()
-            cursor.execute("INSERT OR REPLACE INTO pending_refs (user_id, referrer_id) VALUES (?, ?)", (user_id, referrer_id))
-            conn.commit()
+            cursor.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
+            already_exists = cursor.fetchone()
+            if not already_exists:
+                cursor.execute("INSERT OR REPLACE INTO pending_refs (user_id, referrer_id) VALUES (?, ?)", (user_id, referrer_id))
+                conn.commit()
             conn.close()
 
-    # Saare 5 channels ke buttons aur Verify button
+    # Force join markup
     keyboard = [
         [InlineKeyboardButton("Channel 1", url="https://t.me/toDesteoyff"), InlineKeyboardButton("Channel 2", url="https://t.me/toDesteoyfff")],
         [InlineKeyboardButton("Channel 3", url="https://t.me/A18GwTZJDzw2Nzhl"), InlineKeyboardButton("Trade Zone", url="https://t.me/jointradezone")],
@@ -100,11 +103,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    
-    if query.data == "verify_join":
-        user_id = query.from_user.id
-        username = query.from_user.username or "Unknown"
-        
+    data = query.data
+    user_id = query.from_user.id
+    username = query.from_user.username or "Unknown"
+
+    if data == "verify_join":
         is_joined = await check_subscriptions(user_id, context)
         
         if is_joined:
@@ -123,9 +126,10 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     referrer_id = pref[0]
                     cursor.execute("SELECT * FROM users WHERE user_id = ?", (referrer_id,))
                     if cursor.fetchone():
-                        cursor.execute("UPDATE users SET balance = balance + 2, referrals = referrals + 1 WHERE user_id = ?", (referrer_id,))
+                        # Per Refer 5 Points/Rupees set kiya gaya hai
+                        cursor.execute("UPDATE users SET balance = balance + 5, referrals = referrals + 1 WHERE user_id = ?", (referrer_id,))
                         try:
-                            await context.bot.send_message(chat_id=referrer_id, text="🎉 Aapke link se ek naye user ne join kiya! +2 Points mil gaye.")
+                            await context.bot.send_message(chat_id=referrer_id, text="🎉 Aapke link se ek naye user ne join kiya! +₹5 Refer Bonus mil gaya.")
                         except:
                             pass
                 cursor.execute("DELETE FROM pending_refs WHERE user_id = ?", (user_id,))
@@ -140,6 +144,36 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
         else:
             await query.answer("❌ Aapne abhi tak saare channels join nahi kiye hain! Pehle join karein.", show_alert=True)
+
+    elif data == "my_invites":
+        conn = sqlite3.connect("referral_bot.db")
+        cursor = conn.cursor()
+        cursor.execute("SELECT referrals, balance FROM users WHERE user_id = ?", (user_id,))
+        row = cursor.fetchone()
+        conn.close()
+        refs = row[0] if row else 0
+        bal = row[1] if row else 0
+        await query.message.reply_text(f"👥 **Aapke Total Invites (Referrals):** `{refs}` users\n💰 **Earned Balance:** `₹{bal}`", parse_mode="Markdown")
+
+    elif data == "leaderboard":
+        conn = sqlite3.connect("referral_bot.db")
+        cursor = conn.cursor()
+        cursor.execute("SELECT username, referrals FROM users ORDER BY referrals DESC LIMIT 5")
+        top_users = cursor.fetchall()
+        conn.close()
+
+        text = "🏆 **Top 5 Referrers Leaderboard** 🏆\n\n"
+        for i, (uname, refs) in enumerate(top_users, 1):
+            text += f"{i}. @{uname} — 👥 {refs} Referrals\n"
+        if not top_users:
+            text += "Abhi koi data nahi hai!"
+        await query.message.reply_text(text, parse_mode="Markdown")
+
+    elif data == "daily_bonus":
+        await query.message.reply_text("🎁 Aapka Daily Bonus claim ho gaya hai!")
+
+    elif data == "gift_code":
+        await query.message.reply_text("🎟️ Kripya apna Gift Code yahan bhejein:")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
@@ -163,19 +197,46 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conn.close()
 
         bal = row[0] if row else 0
-        refs = row[1] if row else 0
-        await update.message.reply_text(f"💰 **Aapka Balance:** `{bal}` Points\n👥 **Total Referrals:** `{refs}`", parse_mode="Markdown")
+        await update.message.reply_text(f"💰 **Balance:** `₹{bal}.00`\n\nUse 'Withdraw' button to withdraw your balance to upi", parse_mode="Markdown")
 
     elif text == "Refer Earn":
         bot_username = context.bot.username
         ref_link = f"https://t.me/{bot_username}?start={user_id}"
-        await update.message.reply_text(f"🔗 **Aapka Referral Link:**\n{ref_link}\n\nHar ek valid invite par points milenge!")
+        
+        keyboard = [
+            [InlineKeyboardButton("✨ My Invites", callback_data="my_invites"), InlineKeyboardButton("🏆 Leaderboard", callback_data="leaderboard")]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+
+        await update.message.reply_text(
+            f"💰 **Per Refer Rs.5 Upi Cash**\n\n"
+            f"👤 **Your Refferal Link:** {ref_link}\n\n"
+            f"Share With Your Friend's & Family And Earn Refer Bonus Easily ✨💸",
+            reply_markup=reply_markup,
+            parse_mode="Markdown"
+        )
 
     elif text == "Bonus":
-        await update.message.reply_text("🎁 Aapko daily bonus mil gaya hai!")
+        keyboard = [
+            [InlineKeyboardButton("💡 Daily Bonus", callback_data="daily_bonus")],
+            [InlineKeyboardButton("🎁 Gift Code", callback_data="gift_code")]
+        ]
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        await update.message.reply_text("✨ **Choose One:**", reply_markup=reply_markup, parse_mode="Markdown")
 
     elif text == "Withdraw":
-        await update.message.reply_text("⚠️ Withdraw karne ke liye minimum 10 points hone chahiye.")
+        conn = sqlite3.connect("referral_bot.db")
+        cursor = conn.cursor()
+        cursor.execute("SELECT balance FROM users WHERE user_id = ?", (user_id,))
+        row = cursor.fetchone()
+        conn.close()
+        bal = row[0] if row else 0
+
+        # Minimum Withdrawal limit 50 set ki gayi hai
+        if bal < 50:
+            await update.message.reply_text("⚠️ You need minimum 50 in balance to withdraw")
+        else:
+            await update.message.reply_text("💳 Kripya apni UPI ID bhejein withdrawal ke liye:")
 
     elif text == "Link UPI":
         await update.message.reply_text("💳 Kripya apni UPI ID bhejein (jaise number@paytm):")
@@ -190,7 +251,7 @@ def main():
     app.add_handler(CallbackQueryHandler(button_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    print("Bot is running...")
+    print("Bot is running with ₹5/refer and ₹50 min withdrawal...")
     app.run_polling()
 
 if __name__ == "__main__":
