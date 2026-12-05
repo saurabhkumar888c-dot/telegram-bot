@@ -6,7 +6,8 @@ from threading import Thread
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes
 
-TOKEN = "9056599893:AAEDC3lHl7VnrtsDWzDuhgBNCb43WtXmoFg"
+# Naya Bot Token
+TOKEN = "8914329096:AAF0y5DXvQrg71wzNIkdSiJs5H0_RQgXVN0"
 
 CHANNELS = [
     "@toDesteoyff", 
@@ -270,8 +271,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"💰 **Balance:** `₹{bal}.00`\n💳 **Saved UPI:** `{upi}`\n\nUse 'Withdraw' button to withdraw your balance to upi", parse_mode="Markdown")
 
     elif text == "Refer Earn":
-        # Yahan fix kar diya gaya hai taaki hamesha aapka asli username (@Token_refer_bot) hi use ho
-        ref_link = f"https://t.me/Token_refer_bot?start={user_id}"
+        # Naya Bot Username yahan update kar diya gaya hai (@Instant8PayBot)
+        ref_link = f"https://t.me/Instant8PayBot?start={user_id}"
         
         keyboard = [
             [InlineKeyboardButton("✨ My Invites", callback_data="my_invites"), InlineKeyboardButton("🏆 Leaderboard", callback_data="leaderboard")]
@@ -325,7 +326,7 @@ def main():
     app.add_handler(CallbackQueryHandler(button_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    print("Bot is running with correct referral username (@Token_refer_bot)...")
+    print("Bot is running with @Instant8PayBot token...")
     app.run_polling()
 
 main()
