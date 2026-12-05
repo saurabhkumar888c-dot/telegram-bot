@@ -57,7 +57,6 @@ def init_db():
 
 init_db()
 
-# Pre-defined Gift Codes (Sabka reward ab fix ₹5 hai)
 VALID_GIFT_CODES = {
     "GIFT5": "Active",
     "NEWUSER5": "Active",
@@ -89,7 +88,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     args = context.args
 
-    # Referral link ko securely handle karna
     if args and args[0].isdigit():
         referrer_id = int(args[0])
         if referrer_id != user_id:
@@ -97,7 +95,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             cursor = conn.cursor()
             cursor.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
             already_exists = cursor.fetchone()
-            # Agar user naya hai aur pehle se registered nahi hai, tabhi pending ref save hoga
             if not already_exists:
                 cursor.execute("INSERT OR REPLACE INTO pending_refs (user_id, referrer_id) VALUES (?, ?)", (user_id, referrer_id))
                 conn.commit()
@@ -138,7 +135,6 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not user:
                 cursor.execute("INSERT INTO users (user_id, username, balance, referrals) VALUES (?, ?, 0, 0)", (user_id, username))
                 
-                # Check pending referral
                 cursor.execute("SELECT referrer_id FROM pending_refs WHERE user_id = ?", (user_id,))
                 pref = cursor.fetchone()
 
@@ -205,7 +201,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             conn.close()
             await query.message.reply_text("⏳ Aapne aaj ka Daily Bonus pehle hi claim kar liya hai! 24 ghante baad dubara try karein.")
         else:
-            bonus_amount = 5 # Fix ₹5 Daily Bonus
+            bonus_amount = 5
             cursor.execute("UPDATE users SET balance = balance + ?, last_bonus = ? WHERE user_id = ?", (bonus_amount, now.isoformat(), user_id))
             conn.commit()
             conn.close()
@@ -229,7 +225,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("🛑 Pehle aapko /start dabakar channels join karke verify karna hoga!")
         return
 
-    # 1. UPI Link Flow
     if context.user_data.get('waiting_for_upi'):
         cursor.execute("UPDATE users SET upi_id = ? WHERE user_id = ?", (text, user_id))
         conn.commit()
@@ -238,7 +233,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"✅ **Aapki UPI ID successfully save ho gayi hai:** `{text}`", parse_mode="Markdown")
         return
 
-    # 2. Gift Code Flow (Fix ₹5)
     if context.user_data.get('waiting_for_gift'):
         code = text.strip().upper()
         context.user_data['waiting_for_gift'] = False
@@ -251,7 +245,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 conn.close()
                 await update.message.reply_text("❌ Aap is Gift Code ko pehle hi use kar chuke hain!")
             else:
-                gift_amount = 5 # Fix ₹5 per code
+                gift_amount = 5
                 cursor.execute("INSERT INTO claimed_codes (user_id, code) VALUES (?, ?)", (user_id, code))
                 cursor.execute("UPDATE users SET balance = balance + ? WHERE user_id = ?", (gift_amount, user_id))
                 conn.commit()
@@ -276,8 +270,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"💰 **Balance:** `₹{bal}.00`\n💳 **Saved UPI:** `{upi}`\n\nUse 'Withdraw' button to withdraw your balance to upi", parse_mode="Markdown")
 
     elif text == "Refer Earn":
-        bot_username = context.bot.username
-        ref_link = f"https://t.me/{bot_username}?start={user_id}"
+        # Yahan fix kar diya gaya hai taaki hamesha aapka asli username (@Token_refer_bot) hi use ho
+        ref_link = f"https://t.me/Token_refer_bot?start={user_id}"
         
         keyboard = [
             [InlineKeyboardButton("✨ My Invites", callback_data="my_invites"), InlineKeyboardButton("🏆 Leaderboard", callback_data="leaderboard")]
@@ -331,7 +325,7 @@ def main():
     app.add_handler(CallbackQueryHandler(button_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    print("Bot is running with fixed ₹5 bonus & fixed referral tracking...")
+    print("Bot is running with correct referral username (@Token_refer_bot)...")
     app.run_polling()
 
 main()
