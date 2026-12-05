@@ -1,5 +1,7 @@
 import os
 import sqlite3
+import random
+from datetime import datetime, timedelta
 from flask import Flask
 from threading import Thread
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
@@ -7,7 +9,6 @@ from telegram.ext import Application, CommandHandler, CallbackQueryHandler, Mess
 
 TOKEN = "9056599893:AAEDC3lHl7VnrtsDWzDuhgBNCb43WtXmoFg"
 
-# Aapke saare 5 public channels jinhe join karna zaroori hai
 CHANNELS = [
     "@toDesteoyff", 
     "@toDesteoyfff", 
@@ -33,8 +34,10 @@ def init_db():
         CREATE TABLE IF NOT EXISTS users (
             user_id INTEGER PRIMARY KEY,
             username TEXT,
-            balance INTEGER DEFAULT 0,
-            referrals INTEGER DEFAULT 0
+            balance REAL DEFAULT 0,
+            referrals INTEGER DEFAULT 0,
+            upi_id TEXT,
+            last_bonus TEXT
         )
     """)
     cursor.execute("""
@@ -43,10 +46,26 @@ def init_db():
             referrer_id INTEGER
         )
     """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS claimed_codes (
+            user_id INTEGER,
+            code TEXT,
+            PRIMARY KEY (user_id, code)
+        )
+    """)
     conn.commit()
     conn.close()
 
 init_db()
+
+# Pre-defined Gift Codes (Aap inmein badlav bhi kar sakte hain)
+VALID_GIFT_CODES = {
+    "GIFT5": "Active",
+    "NEWUSER10": "Active",
+    "BONUS7": "Active",
+    "PROMO8": "Active",
+    "EXTRA6": "Active"
+}
 
 async def check_subscriptions(user_id, context):
     for channel in CHANNELS:
@@ -83,7 +102,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 conn.commit()
             conn.close()
 
-    # Force join markup
     keyboard = [
         [InlineKeyboardButton("Channel 1", url="https://t.me/toDesteoyff"), InlineKeyboardButton("Channel 2", url="https://t.me/toDesteoyfff")],
         [InlineKeyboardButton("Channel 3", url="https://t.me/A18GwTZJDzw2Nzhl"), InlineKeyboardButton("Trade Zone", url="https://t.me/jointradezone")],
@@ -126,7 +144,6 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     referrer_id = pref[0]
                     cursor.execute("SELECT * FROM users WHERE user_id = ?", (referrer_id,))
                     if cursor.fetchone():
-                        # Per Refer 5 Points/Rupees set kiya gaya hai
                         cursor.execute("UPDATE users SET balance = balance + 5, referrals = referrals + 1 WHERE user_id = ?", (referrer_id,))
                         try:
                             await context.bot.send_message(chat_id=referrer_id, text="🎉 Aapke link se ek naye user ne join kiya! +₹5 Refer Bonus mil gaya.")
@@ -170,10 +187,31 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text(text, parse_mode="Markdown")
 
     elif data == "daily_bonus":
-        await query.message.reply_text("🎁 Aapka Daily Bonus claim ho gaya hai!")
+        conn = sqlite3.connect("referral_bot.db")
+        cursor = conn.cursor()
+        cursor.execute("SELECT last_bonus FROM users WHERE user_id = ?", (user_id,))
+        row = cursor.fetchone()
+        
+        now = datetime.now()
+        can_claim = True
+        if row and row[0]:
+            last_time = datetime.fromisoformat(row[0])
+            if now - last_time < timedelta(hours=24):
+                can_claim = False
+
+        if not can_claim:
+            conn.close()
+            await query.message.reply_text("⏳ Aapne aaj ka Daily Bonus pehle hi claim kar liya hai! 24 ghante baad dubara try karein.")
+        else:
+            bonus_amount = random.randint(5, 10) # 5 se 10 ke beech random amount
+            cursor.execute("UPDATE users SET balance = balance + ?, last_bonus = ? WHERE user_id = ?", (bonus_amount, now.isoformat(), user_id))
+            conn.commit()
+            conn.close()
+            await query.message.reply_text(f"🎉 Badhai ho! Aapko Daily Bonus mein **₹{bonus_amount}** mil gaye hain!")
 
     elif data == "gift_code":
-        await query.message.reply_text("🎟️ Kripya apna Gift Code yahan bhejein:")
+        context.user_data['waiting_for_gift'] = True
+        await query.message.reply_text("🎟️ Kripya apna **Gift Code** chat mein bhejein:")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
@@ -183,21 +221,58 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
     user = cursor.fetchone()
-    conn.close()
-
+    
     if not user:
+        conn.close()
         await update.message.reply_text("🛑 Pehle aapko /start dabakar channels join karke verify karna hoga!")
         return
+
+    # 1. Agar user UPI ID bhej raha hai (Link UPI flow)
+    if context.user_data.get('waiting_for_upi'):
+        cursor.execute("UPDATE users SET upi_id = ? WHERE user_id = ?", (text, user_id))
+        conn.commit()
+        conn.close()
+        context.user_data['waiting_for_upi'] = False
+        await update.message.reply_text(f"✅ **Aapki UPI ID successfully save ho gayi hai:** `{text}`", parse_mode="Markdown")
+        return
+
+    # 2. Agar user Gift Code bhej raha hai
+    if context.user_data.get('waiting_for_gift'):
+        code = text.strip().upper()
+        context.user_data['waiting_for_gift'] = False
+
+        if code in VALID_GIFT_CODES:
+            # Check karein ki user ne pehle code use kiya ya nahi
+            cursor.execute("SELECT * FROM claimed_codes WHERE user_id = ? AND code = ?", (user_id, code))
+            already_claimed = cursor.fetchone()
+
+            if already_claimed:
+                conn.close()
+                await update.message.reply_text("❌ Aap is Gift Code ko pehle hi use kar chuke hain!")
+            else:
+                gift_amount = random.randint(5, 10) # 5 se 10 ke beech random amount
+                cursor.execute("INSERT INTO claimed_codes (user_id, code) VALUES (?, ?)", (user_id, code))
+                cursor.execute("UPDATE users SET balance = balance + ? WHERE user_id = ?", (gift_amount, user_id))
+                conn.commit()
+                conn.close()
+                await update.message.reply_text(f"🎁 **Gift Code Successfully Claimed!** Aapko **₹{gift_amount}** mil gaye hain.")
+        else:
+            conn.close()
+            await update.message.reply_text("❌ Yeh Gift Code galat ya expired hai!")
+        return
+
+    conn.close()
 
     if text == "Balance":
         conn = sqlite3.connect("referral_bot.db")
         cursor = conn.cursor()
-        cursor.execute("SELECT balance, referrals FROM users WHERE user_id = ?", (user_id,))
+        cursor.execute("SELECT balance, upi_id FROM users WHERE user_id = ?", (user_id,))
         row = cursor.fetchone()
         conn.close()
 
         bal = row[0] if row else 0
-        await update.message.reply_text(f"💰 **Balance:** `₹{bal}.00`\n\nUse 'Withdraw' button to withdraw your balance to upi", parse_mode="Markdown")
+        upi = row[1] if row and row[1] else "Not Linked"
+        await update.message.reply_text(f"💰 **Balance:** `₹{bal}.00`\n💳 **Saved UPI:** `{upi}`\n\nUse 'Withdraw' button to withdraw your balance to upi", parse_mode="Markdown")
 
     elif text == "Refer Earn":
         bot_username = context.bot.username
@@ -227,19 +302,23 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif text == "Withdraw":
         conn = sqlite3.connect("referral_bot.db")
         cursor = conn.cursor()
-        cursor.execute("SELECT balance FROM users WHERE user_id = ?", (user_id,))
+        cursor.execute("SELECT balance, upi_id FROM users WHERE user_id = ?", (user_id,))
         row = cursor.fetchone()
         conn.close()
+        
         bal = row[0] if row else 0
+        upi = row[1] if row else None
 
-        # Minimum Withdrawal limit 50 set ki gayi hai
-        if bal < 50:
+        if not upi:
+            await update.message.reply_text("⚠️ Pehle 'Link UPI' button par click karke apni UPI ID save karein!")
+        elif bal < 50:
             await update.message.reply_text("⚠️ You need minimum 50 in balance to withdraw")
         else:
-            await update.message.reply_text("💳 Kripya apni UPI ID bhejein withdrawal ke liye:")
+            await update.message.reply_text(f"✅ Aapki withdrawal request UPI (`{upi}`) par bhej di gayi hai!")
 
     elif text == "Link UPI":
-        await update.message.reply_text("💳 Kripya apni UPI ID bhejein (jaise number@paytm):")
+        context.user_data['waiting_for_upi'] = True
+        await update.message.reply_text("💳 Kripya apni permanent **UPI ID** bhejein (jaise number@paytm):")
 
 def main():
     t = Thread(target=run_web)
@@ -251,7 +330,7 @@ def main():
     app.add_handler(CallbackQueryHandler(button_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    print("Bot is running with ₹5/refer and ₹50 min withdrawal...")
+    print("Advanced Bot with UPI, Daily Bonus & Gift Codes is running...")
     app.run_polling()
 
 if __name__ == "__main__":
