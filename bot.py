@@ -7,7 +7,7 @@ from telegram.ext import Application, CommandHandler, CallbackQueryHandler, Mess
 
 TOKEN = "9056599893:AAEDC3lHl7VnrtsDWzDuhgBNCb43WtXmoFg"
 
-# Force-join check ke liye sirf public usernames rakhein (aur bot inme Admin hona chahiye)
+# Apne channels ke exact usernames yahan rakhein (aur bot inme Admin hona chahiye)
 CHANNELS = [
     "@toDesteoyff", 
     "@toDesteoyfff", 
@@ -47,6 +47,10 @@ def init_db():
 init_db()
 
 async def check_subscriptions(user_id, context):
+    # Agar channels list khali hai toh bypass ho jayega, warna check karega
+    if not CHANNELS:
+        return True
+        
     for channel in CHANNELS:
         try:
             member = await context.bot.get_chat_member(chat_id=channel, user_id=user_id)
@@ -54,7 +58,7 @@ async def check_subscriptions(user_id, context):
                 return False
         except Exception as e:
             print(f"Error checking channel {channel}: {e}")
-            # Agar koi error aaye (jaise bot admin na ho), toh user ko force join ke liye rok lo
+            # Agar bot admin nahi hai ya koi error aayi, toh safety ke liye False return karega taaki user join kare
             return False
     return True
 
@@ -85,26 +89,28 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     conn.close()
 
+    # Yahan check hoga ki user ne channel join kiya hai ya nahi
     is_joined = await check_subscriptions(user_id, context)
 
     if not is_joined:
-        # Buttons jinme saare links aur Verify/Claim button rahega
         keyboard = [
-            [InlineKeyboardButton("Join", url="https://t.me/toDesteoyff"), InlineKeyboardButton("Join", url="https://t.me/toDesteoyfff")],
-            [InlineKeyboardButton("Join", url="https://t.me/A18GwTZJDzw2Nzhl")],
-            [InlineKeyboardButton("Join Link 4", url="https://t.me/+Wi1X8WzrENNhZGZl"), InlineKeyboardButton("Join Link 5", url="https://t.me/+s4-x9nO3h_lmMDZl")],
-            [InlineKeyboardButton("✅ Claim", callback_data="verify_join")]
+            [InlineKeyboardButton("Join Channel 1", url="https://t.me/toDesteoyff")],
+            [InlineKeyboardButton("Join Channel 2", url="https://t.me/toDesteoyfff")],
+            [InlineKeyboardButton("Join Channel 3", url="https://t.me/A18GwTZJDzw2Nzhl")],
+            [InlineKeyboardButton("✅ Verify & Claim", callback_data="verify_join")]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
         
         await update.message.reply_text(
-            "👋 Hey There User Welcome To Bot !\n\n"
-            "🛑 Must Join All Channels To Use Our Bot\n"
-            "💣 After Joining Click ✅ Claim",
-            reply_markup=reply_markup
+            "👋 **Hey There User Welcome To Bot !**\n\n"
+            "🛑 **Must Join All Channels To Use Our Bot**\n"
+            "💣 **After Joining Click ✅ Verify & Claim**",
+            reply_markup=reply_markup,
+            parse_mode="Markdown"
         )
         return
 
+    # Agar join kiya hua hai tabhi menu dikhega
     await register_user_and_process_referral(user_id, username, context)
     await show_welcome_menu(update)
 
@@ -151,6 +157,8 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query.data == "verify_join":
         user_id = query.from_user.id
         username = query.from_user.username or "Unknown"
+        
+        # Dubara check karega ki user ne join kiya ya nahi
         is_joined = await check_subscriptions(user_id, context)
         
         if is_joined:
@@ -162,11 +170,17 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 reply_markup=get_main_keyboard()
             )
         else:
-            await query.answer("❌ Aapne abhi tak saare channels join nahi kiye hain!", show_alert=True)
+            await query.answer("❌ Aapne abhi tak saare channels join nahi kiye hain! Pehle join karein.", show_alert=True)
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
     user_id = update.effective_user.id
+
+    # Security check: Menu buttons click karne par bhi verify hone chahiye
+    is_joined = await check_subscriptions(user_id, context)
+    if not is_joined:
+        await update.message.reply_text("🛑 Pehle aapko diye gaye channels join karne honge! Phir bot use kar payenge.")
+        return
 
     if text == "Balance":
         conn = sqlite3.connect("referral_bot.db")
@@ -206,7 +220,7 @@ def main():
     app.add_handler(CallbackQueryHandler(button_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    print("Bot is running...")
+    print("Referral Master Bot is running...")
     app.run_polling()
 
 if __name__ == "__main__":
