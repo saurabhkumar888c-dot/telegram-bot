@@ -7,12 +7,13 @@ from telegram.ext import Application, CommandHandler, CallbackQueryHandler, Mess
 
 TOKEN = "9056599893:AAEDC3lHl7VnrtsDWzDuhgBNCb43WtXmoFg"
 
-# Aapke saare active public channels jinhe join karna zaroori hai
+# Aapke saare 5 public channels jinhe join karna zaroori hai
 CHANNELS = [
     "@toDesteoyff", 
     "@toDesteoyfff", 
     "@A18GwTZJDzw2Nzhl",
-    "@jointradezone"
+    "@jointradezone",
+    "@A18GwTZJDzw2Nzhll"
 ]
 
 web_app = Flask(__name__)
@@ -79,10 +80,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             conn.commit()
             conn.close()
 
-    # Saare channels ke buttons aur Verify button
+    # Saare 5 channels ke buttons aur Verify button
     keyboard = [
-        [InlineKeyboardButton("Join Channel 1", url="https://t.me/toDesteoyff"), InlineKeyboardButton("Join Channel 2", url="https://t.me/toDesteoyfff")],
-        [InlineKeyboardButton("Join Channel 3", url="https://t.me/A18GwTZJDzw2Nzhl"), InlineKeyboardButton("Join Trade Zone", url="https://t.me/jointradezone")],
+        [InlineKeyboardButton("Channel 1", url="https://t.me/toDesteoyff"), InlineKeyboardButton("Channel 2", url="https://t.me/toDesteoyfff")],
+        [InlineKeyboardButton("Channel 3", url="https://t.me/A18GwTZJDzw2Nzhl"), InlineKeyboardButton("Trade Zone", url="https://t.me/jointradezone")],
+        [InlineKeyboardButton("Channel 5", url="https://t.me/A18GwTZJDzw2Nzhll")],
         [InlineKeyboardButton("✅ Verify & Claim", callback_data="verify_join")]
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
