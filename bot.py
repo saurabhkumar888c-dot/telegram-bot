@@ -26,8 +26,12 @@ def run_web():
     port = int(os.environ.get("PORT", 10000))
     web_app.run(host="0.0.0.0", port=port)
 
+def get_db():
+    conn = sqlite3.connect("referral_bot.db", timeout=10, check_same_thread=False)
+    return conn
+
 def init_db():
-    conn = sqlite3.connect("referral_bot.db", check_same_thread=False)
+    conn = get_db()
     cursor = conn.cursor()
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS users (
@@ -85,13 +89,15 @@ def get_main_keyboard():
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # Reset all user states on start
+    context.user_data.clear()
     user_id = update.effective_user.id
     args = context.args
 
     if args and args[0].isdigit():
         referrer_id = int(args[0])
         if referrer_id != user_id:
-            conn = sqlite3.connect("referral_bot.db")
+            conn = get_db()
             cursor = conn.cursor()
             cursor.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
             already_exists = cursor.fetchone()
@@ -127,7 +133,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         is_joined = await check_subscriptions(user_id, context)
         
         if is_joined:
-            conn = sqlite3.connect("referral_bot.db")
+            conn = get_db()
             cursor = conn.cursor()
             cursor.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
             user = cursor.fetchone()
@@ -161,7 +167,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("❌ Aapne abhi tak saare channels join nahi kiye hain! Pehle join karein.", show_alert=True)
 
     elif data == "my_invites":
-        conn = sqlite3.connect("referral_bot.db")
+        conn = get_db()
         cursor = conn.cursor()
         cursor.execute("SELECT referrals, balance FROM users WHERE user_id = ?", (user_id,))
         row = cursor.fetchone()
@@ -171,7 +177,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text(f"👥 **Aapke Total Invites (Referrals):** `{refs}` users\n💰 **Earned Balance:** `₹{bal}`", parse_mode="Markdown")
 
     elif data == "leaderboard":
-        conn = sqlite3.connect("referral_bot.db")
+        conn = get_db()
         cursor = conn.cursor()
         cursor.execute("SELECT username, referrals FROM users ORDER BY referrals DESC LIMIT 5")
         top_users = cursor.fetchall()
@@ -185,7 +191,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text(text, parse_mode="Markdown")
 
     elif data == "daily_bonus":
-        conn = sqlite3.connect("referral_bot.db")
+        conn = get_db()
         cursor = conn.cursor()
         cursor.execute("SELECT last_bonus FROM users WHERE user_id = ?", (user_id,))
         row = cursor.fetchone()
@@ -208,6 +214,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(f"🎉 Badhai ho! Aapko Daily Bonus mein **₹{bonus_amount}** mil gaye hain!")
 
     elif data == "gift_code":
+        context.user_data.clear()
         context.user_data['waiting_for_gift'] = True
         await query.message.reply_text("🎟️ Kripya apna **Gift Code** chat mein bhejein:")
 
@@ -215,7 +222,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
     user_id = update.effective_user.id
 
-    conn = sqlite3.connect("referral_bot.db")
+    # Handle Main Menu buttons first to clear any stuck states instantly
+    if text in ["Balance", "Refer Earn", "Bonus", "Withdraw", "Link UPI"]:
+        context.user_data.clear()
+
+    conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
     user = cursor.fetchone()
@@ -229,12 +240,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         cursor.execute("UPDATE users SET upi_id = ? WHERE user_id = ?", (text, user_id))
         conn.commit()
         conn.close()
-        context.user_data['waiting_for_upi'] = False
+        context.user_data.clear()
         await update.message.reply_text(f"✅ **Aapki UPI ID successfully save ho gayi hai:** `{text}`", parse_mode="Markdown")
         return
 
     if context.user_data.get('waiting_for_withdrawal'):
-        context.user_data['waiting_for_withdrawal'] = False
+        context.user_data.clear()
         try:
             req_amount = float(text.strip())
             bal = user[2]
@@ -268,7 +279,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if context.user_data.get('waiting_for_gift'):
         code = text.strip().upper()
-        context.user_data['waiting_for_gift'] = False
+        context.user_data.clear()
 
         if code in VALID_GIFT_CODES:
             cursor.execute("SELECT * FROM claimed_codes WHERE user_id = ? AND code = ?", (user_id, code))
@@ -292,7 +303,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     conn.close()
 
     if text == "Balance":
-        conn = sqlite3.connect("referral_bot.db")
+        conn = get_db()
         cursor = conn.cursor()
         cursor.execute("SELECT balance, upi_id FROM users WHERE user_id = ?", (user_id,))
         row = cursor.fetchone()
@@ -300,7 +311,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         bal = row[0] if row else 0
         upi = row[1] if row and row[1] else "Not Linked"
-        await update.message.reply_text(f"💰 **Balance:** `₹{bal}.00`\n💳 **Saved UPI:** `{upi}`\n\nUse 'Withdraw' button to withdraw your balance to upi", parse_mode="Markdown")
+        await update.message.reply_text(f"💰 **Balance:** `₹{bal}.00`\n💳 **Saved UPI:** `{upi}`\n\nUse 'Withdraw' button to withdraw your balance to upi", parse_mode="Markdown", reply_markup=get_main_keyboard())
 
     elif text == "Refer Earn":
         ref_link = f"https://t.me/Instant8PayBot?start={user_id}"
@@ -320,8 +331,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif text == "Bonus":
         keyboard = [
-            [InlineKeyboardButton("💡 Daily Bonus", callback_data="daily_bonus")],
-            [InlineKeyboardButton("🎁 Gift Code", callback_data="gift_code")]
+            [InlineKeyboardButton("💡 Daily Bonus", callback_data="daily_bonus"), InlineKeyboardButton("🎁 Gift Code", callback_data="gift_code")]
         ]
         reply_markup = InlineKeyboardMarkup(keyboard)
         await update.message.reply_text("✨ **Choose One:**", reply_markup=reply_markup, parse_mode="Markdown")
@@ -335,18 +345,16 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("💳 Kripya apni permanent **UPI ID** bhejein (jaise number@paytm):")
 
 def main():
-    # Flask web server ko background thread mein start karna
     server_thread = Thread(target=run_web, daemon=True)
     server_thread.start()
 
-    # Telegram Bot Application build karna
     app = Application.builder().token(TOKEN).build()
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CallbackQueryHandler(button_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    print("Bot is polling successfully...")
+    print("Bot is polling successfully without hanging...")
     app.run_polling(drop_pending_updates=True)
 
 if __name__ == "__main__":
