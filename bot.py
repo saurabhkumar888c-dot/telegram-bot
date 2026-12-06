@@ -16,11 +16,12 @@ CHANNELS = [
     "@A18GwTZJDzw2Nzhll"
 ]
 
+# Flask app taaki Render service active rahe aur sleep na ho
 web_app = Flask(__name__)
 
 @web_app.route('/')
 def home():
-    return "Bot is running 24/7!"
+    return "Bot is active and running 24/7!"
 
 def run_web():
     port = int(os.environ.get("PORT", 10000))
@@ -89,7 +90,6 @@ def get_main_keyboard():
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # Reset all user states on start
     context.user_data.clear()
     user_id = update.effective_user.id
     args = context.args
@@ -222,7 +222,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
     user_id = update.effective_user.id
 
-    # Handle Main Menu buttons first to clear any stuck states instantly
     if text in ["Balance", "Refer Earn", "Bonus", "Withdraw", "Link UPI"]:
         context.user_data.clear()
 
@@ -333,8 +332,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         keyboard = [
             [InlineKeyboardButton("💡 Daily Bonus", callback_data="daily_bonus"), InlineKeyboardButton("🎁 Gift Code", callback_data="gift_code")]
         ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        await update.message.reply_text("✨ **Choose One:**", reply_markup=reply_markup, parse_mode="Markdown")
+        reply_nested_markup = InlineKeyboardMarkup(keyboard)
+        await update.message.reply_text("✨ **Choose One:**", reply_markup=reply_nested_markup, parse_mode="Markdown")
 
     elif text == "Withdraw":
         context.user_data['waiting_for_withdrawal'] = True
@@ -345,6 +344,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("💳 Kripya apni permanent **UPI ID** bhejein (jaise number@paytm):")
 
 def main():
+    # Flask server ko background thread mein chalu rakhna taaki Render server active rahe
     server_thread = Thread(target=run_web, daemon=True)
     server_thread.start()
 
@@ -354,7 +354,7 @@ def main():
     app.add_handler(CallbackQueryHandler(button_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    print("Bot is polling successfully without hanging...")
+    print("Bot is running 24/7 with background keep-alive web server...")
     app.run_polling(drop_pending_updates=True)
 
 if __name__ == "__main__":
