@@ -6,7 +6,6 @@ from threading import Thread
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes
 
-# Naya Bot Token
 TOKEN = "8914329096:AAF0y5DXvQrg71wzNIkdSiJs5H0_RQgXVN0"
 
 CHANNELS = [
@@ -226,6 +225,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("🛑 Pehle aapko /start dabakar channels join karke verify karna hoga!")
         return
 
+    # 1. UPI Saving Flow
     if context.user_data.get('waiting_for_upi'):
         cursor.execute("UPDATE users SET upi_id = ? WHERE user_id = ?", (text, user_id))
         conn.commit()
@@ -234,6 +234,43 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"✅ **Aapki UPI ID successfully save ho gayi hai:** `{text}`", parse_mode="Markdown")
         return
 
+    # 2. Withdrawal Amount Flow
+    if context.user_data.get('waiting_for_withdrawal'):
+        context.user_data['waiting_for_withdrawal'] = False
+        try:
+            req_amount = float(text.strip())
+            bal = user[2] # balance column
+            upi = user[4] # upi_id column
+
+            if not upi:
+                conn.close()
+                await update.message.reply_text("⚠️ Pehle 'Link UPI' button par click karke apni UPI ID save karein!")
+                return
+
+            if bal < 50:
+                conn.close()
+                await update.message.reply_text("⚠️ You need minimum 50 in balance to withdraw")
+            elif req_amount > bal:
+                conn.close()
+                await update.message.reply_text("❌ Aapke account mein itna balance nahi hai!")
+            else:
+                # Deduct balance or keep track as requested in screenshot style
+                cursor.execute("UPDATE users SET balance = balance - ? WHERE user_id = ?", (req_amount, user_id))
+                conn.commit()
+                conn.close()
+
+                # Exact professional style matching the screenshot
+                await update.message.reply_text(
+                    "🎉 **Boom! Your Withdrawal Is Successfully Submitted!**\n\n"
+                    "⏳ **Now Just Chill While The Admin Gives The Green Light!**",
+                    parse_mode="Markdown"
+                )
+        except ValueError:
+            conn.close()
+            await update.message.reply_text("❌ Kripya sahi number bhejein (jaise 50):")
+        return
+
+    # 3. Gift Code Flow
     if context.user_data.get('waiting_for_gift'):
         code = text.strip().upper()
         context.user_data['waiting_for_gift'] = False
@@ -271,7 +308,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"💰 **Balance:** `₹{bal}.00`\n💳 **Saved UPI:** `{upi}`\n\nUse 'Withdraw' button to withdraw your balance to upi", parse_mode="Markdown")
 
     elif text == "Refer Earn":
-        # Naya Bot Username yahan update kar diya gaya hai (@Instant8PayBot)
         ref_link = f"https://t.me/Instant8PayBot?start={user_id}"
         
         keyboard = [
@@ -296,21 +332,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("✨ **Choose One:**", reply_markup=reply_markup, parse_mode="Markdown")
 
     elif text == "Withdraw":
-        conn = sqlite3.connect("referral_bot.db")
-        cursor = conn.cursor()
-        cursor.execute("SELECT balance, upi_id FROM users WHERE user_id = ?", (user_id,))
-        row = cursor.fetchone()
-        conn.close()
-        
-        bal = row[0] if row else 0
-        upi = row[1] if row else None
-
-        if not upi:
-            await update.message.reply_text("⚠️ Pehle 'Link UPI' button par click karke apni UPI ID save karein!")
-        elif bal < 50:
-            await update.message.reply_text("⚠️ You need minimum 50 in balance to withdraw")
-        else:
-            await update.message.reply_text(f"✅ Aapki withdrawal request UPI (`{upi}`) par bhej di gayi hai!")
+        context.user_data['waiting_for_withdrawal'] = True
+        await update.message.reply_text("💲 **Send Total Amount To Withdraw**", parse_mode="Markdown")
 
     elif text == "Link UPI":
         context.user_data['waiting_for_upi'] = True
@@ -326,7 +349,7 @@ def main():
     app.add_handler(CallbackQueryHandler(button_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    print("Bot is running with @Instant8PayBot token...")
+    print("Professional Bot is running with exact screenshot withdrawal flow...")
     app.run_polling()
 
 main()
