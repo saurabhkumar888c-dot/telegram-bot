@@ -27,7 +27,7 @@ def run_web():
     web_app.run(host="0.0.0.0", port=port)
 
 def init_db():
-    conn = sqlite3.connect("referral_bot.db")
+    conn = sqlite3.connect("referral_bot.db", check_same_thread=False)
     cursor = conn.cursor()
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS users (
@@ -225,7 +225,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("🛑 Pehle aapko /start dabakar channels join karke verify karna hoga!")
         return
 
-    # 1. UPI Saving Flow
     if context.user_data.get('waiting_for_upi'):
         cursor.execute("UPDATE users SET upi_id = ? WHERE user_id = ?", (text, user_id))
         conn.commit()
@@ -234,13 +233,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"✅ **Aapki UPI ID successfully save ho gayi hai:** `{text}`", parse_mode="Markdown")
         return
 
-    # 2. Withdrawal Amount Flow
     if context.user_data.get('waiting_for_withdrawal'):
         context.user_data['waiting_for_withdrawal'] = False
         try:
             req_amount = float(text.strip())
-            bal = user[2] # balance column
-            upi = user[4] # upi_id column
+            bal = user[2]
+            upi = user[4]
 
             if not upi:
                 conn.close()
@@ -254,12 +252,10 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 conn.close()
                 await update.message.reply_text("❌ Aapke account mein itna balance nahi hai!")
             else:
-                # Deduct balance or keep track as requested in screenshot style
                 cursor.execute("UPDATE users SET balance = balance - ? WHERE user_id = ?", (req_amount, user_id))
                 conn.commit()
                 conn.close()
 
-                # Exact professional style matching the screenshot
                 await update.message.reply_text(
                     "🎉 **Boom! Your Withdrawal Is Successfully Submitted!**\n\n"
                     "⏳ **Now Just Chill While The Admin Gives The Green Light!**",
@@ -270,7 +266,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text("❌ Kripya sahi number bhejein (jaise 50):")
         return
 
-    # 3. Gift Code Flow
     if context.user_data.get('waiting_for_gift'):
         code = text.strip().upper()
         context.user_data['waiting_for_gift'] = False
@@ -340,16 +335,19 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("💳 Kripya apni permanent **UPI ID** bhejein (jaise number@paytm):")
 
 def main():
-    t = Thread(target=run_web)
-    t.start()
+    # Flask web server ko background thread mein start karna
+    server_thread = Thread(target=run_web, daemon=True)
+    server_thread.start()
 
+    # Telegram Bot Application build karna
     app = Application.builder().token(TOKEN).build()
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CallbackQueryHandler(button_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    print("Professional Bot is running with exact screenshot withdrawal flow...")
-    app.run_polling()
+    print("Bot is polling successfully...")
+    app.run_polling(drop_pending_updates=True)
 
-main()
+if __name__ == "__main__":
+    main()
